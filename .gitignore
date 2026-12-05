@@ -6,3 +6,8 @@ __pycache__/
 .pytest_cache/
 .idea/
 .vscode/
+# files that are created when you run the project
+data/model.joblib
+data/fingerprints.json
+demo_app/*.html
+reports/*
