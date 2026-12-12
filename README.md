@@ -32,7 +32,7 @@ python -m src.train_model
 ```
 python run_demo.py --headed --pause     guided demo with a visible browser
 python run_demo.py                      same demo, terminal only
-python -m pytest -q                     13 automated tests
+python -m pytest -q                     34 automated tests
 ```
 Open `reports/healing_report.html` after a run to see the report.
 

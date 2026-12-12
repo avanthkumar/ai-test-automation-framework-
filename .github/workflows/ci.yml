@@ -21,7 +21,7 @@ jobs:
       - name: Train matching model
         run: python -m src.train_model
       - name: Run tests
-        run: python -m pytest -q
+        run: python -m pytest -q --cov=src
       - name: Run evaluation scenarios
         run: python run_demo.py --evaluate-only
       - name: Save healing report
