@@ -57,8 +57,8 @@ def list_candidates(page, tag):
 class FingerprintStore:
     """D1 - Fingerprint Repository (a small JSON file)."""
 
-    def __init__(self, path: Path = FINGERPRINT_FILE):
-        self.path = Path(path)
+    def __init__(self, path=None):
+        self.path = Path(path or FINGERPRINT_FILE)
         self.data = json.loads(self.path.read_text()) if self.path.exists() else {}
 
     def save_fingerprint(self, scope, name, fp):
