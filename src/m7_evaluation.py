@@ -38,26 +38,32 @@ def count_broken_locators(browser, variant):
     return broken
 
 
-def evaluate(headed=False, use_model=True):
+def evaluate_with_browser(browser, use_model=True):
+    """Run every changed page version with and without healing, using an already open browser."""
     make_demo_app()
     store = FingerprintStore()
-    runs, rows = [], []
+    runs, rows = [record_original(browser, store)], []
+    for variant in VARIANTS:
+        if variant == "v1_original":
+            continue
+        base = run_one(browser, variant, "baseline", store)
+        heal = run_one(browser, variant, "heal", store, use_model=use_model)
+        runs += [base, heal]
+        healed = [e for e in heal["events"] if e["status"] == "healed"]
+        rows.append({"variant": variant, "broken": count_broken_locators(browser, variant),
+                     "baseline_passed": base["passed"], "framework_passed": heal["passed"],
+                     "heals": len(healed), "correct_heals": sum(1 for e in healed if e["correct"]),
+                     "wrong_heals": sum(1 for e in healed if e["correct"] is False)})
+    return runs, rows
+
+
+def evaluate(headed=False, use_model=True):
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not headed)
-        runs.append(record_original(browser, store))
-        for variant in VARIANTS:
-            if variant == "v1_original":
-                continue
-            base = run_one(browser, variant, "baseline", store)
-            heal = run_one(browser, variant, "heal", store, use_model=use_model)
-            runs += [base, heal]
-            healed = [e for e in heal["events"] if e["status"] == "healed"]
-            rows.append({"variant": variant, "broken": count_broken_locators(browser, variant),
-                         "baseline_passed": base["passed"], "framework_passed": heal["passed"],
-                         "heals": len(healed), "correct_heals": sum(1 for e in healed if e["correct"]),
-                         "wrong_heals": sum(1 for e in healed if e["correct"] is False)})
-        browser.close()
-    return runs, rows
+        try:
+            return evaluate_with_browser(browser, use_model)
+        finally:
+            browser.close()
 
 
 def summarize(rows):
