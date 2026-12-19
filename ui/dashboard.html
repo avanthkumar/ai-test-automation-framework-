@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-Healing Test Dashboard</title>
+<style>
+  :root { --blue:#1f4e99; --green:#d8f0d8; --yellow:#fff2c2; --orange:#fde2c4; --red:#f6d0d0; --grey:#f3f5f9; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; margin:0; background:var(--grey); color:#222; }
+  header { background:var(--blue); color:#fff; padding:14px 24px; }
+  header h1 { margin:0; font-size:20px; } header p { margin:4px 0 0; font-size:13px; opacity:.9; }
+  main { max-width:1100px; margin:18px auto; padding:0 16px; }
+  .card { background:#fff; border-radius:8px; padding:16px 18px; margin-bottom:16px; box-shadow:0 1px 4px #0002; }
+  .card h2 { margin:0 0 6px; font-size:16px; } .hint { margin:0 0 10px; font-size:13px; color:#555; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { background:var(--blue); color:#fff; border:0; border-radius:5px; padding:9px 14px; font-size:14px; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--blue); border:1px solid var(--blue); }
+  button:disabled { opacity:.5; cursor:wait; }
+  select { padding:8px; font-size:14px; }
+  #status { margin:8px 0 0; font-size:14px; min-height:20px; font-weight:bold; }
+  .ok { color:#146c2e; } .bad { color:#a12626; }
+  .tiles { display:flex; gap:12px; flex-wrap:wrap; }
+  .tile { flex:1; min-width:150px; background:var(--grey); border-radius:6px; padding:10px 12px; text-align:center; }
+  .tile b { display:block; font-size:24px; color:var(--blue); } .tile span { font-size:12px; color:#555; }
+  table { border-collapse:collapse; width:100%; font-size:13px; } th, td { border:1px solid #ccc; padding:5px 8px; text-align:left; }
+  th { background:#d9e2f3; }
+  tr.passed { background:var(--green); } tr.healed { background:var(--yellow); } tr.needs-review { background:var(--orange); } tr.failed { background:var(--red); }
+  .legend span { display:inline-block; padding:2px 8px; margin-right:6px; font-size:12px; border-radius:3px; }
+  .bar { display:flex; align-items:center; margin:4px 0; font-size:12px; } .bar .label { width:150px; }
+  .bar .b1 { background:#c0504d; height:14px; } .bar .b2 { background:#3c7a3c; height:14px; margin-left:2px; }
+  .empty { color:#777; font-style:italic; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Self-Healing Test Dashboard</h1>
+  <p>Learn a page, change it, and watch the framework repair the broken test. Every decision is recorded here.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>Step 1 &ndash; Learn the original page</h2>
+    <p class="hint">The framework runs the login test on the original page and saves a fingerprint of each element.</p>
+    <button id="btnRecord">Learn original page</button>
+  </section>
+
+  <section class="card">
+    <h2>Step 2 &ndash; Run a test on a changed page</h2>
+    <p class="hint">Pick a page version and a mode. "Traditional" uses fixed locators. "With healing" uses the framework.</p>
+    <div class="row">
+      <select id="variant" aria-label="Page version"></select>
+      <select id="mode" aria-label="Mode"><option value="baseline">Traditional (no healing)</option><option value="heal" selected>With healing</option></select>
+      <button id="btnRun">Run test</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Step 3 &ndash; Run the full evaluation</h2>
+    <p class="hint">Runs every page version with and without healing and calculates the results.</p>
+    <div class="row"><button id="btnEval">Run full evaluation</button><button id="btnReset" class="secondary">Clear results</button></div>
+  </section>
+
+  <p id="status" role="status"></p>
+
+  <section class="card">
+    <h2>Results summary</h2>
+    <div class="tiles" id="tiles"><span class="empty">No evaluation yet. Run Step 3.</span></div>
+    <h2 style="margin-top:14px">Broken locators and correct repairs per page version</h2>
+    <div id="chart"><span class="empty">No data yet.</span></div>
+    <div class="legend" style="margin-top:6px"><span style="background:#c0504d;color:#fff">broken locators</span><span style="background:#3c7a3c;color:#fff">repaired correctly</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Latest run &ndash; step by step</h2>
+    <div class="legend"><span style="background:var(--green)">passed</span><span style="background:var(--yellow)">healed</span><span style="background:var(--orange)">needs review</span><span style="background:var(--red)">failed</span></div>
+    <div id="events"><span class="empty">No run yet.</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Review queue</h2>
+    <p class="hint">Repairs the framework was not sure about. A person decides.</p>
+    <div id="review"><span class="empty">Nothing waiting for review.</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Run history</h2>
+    <div id="runs"><span class="empty">No runs yet.</span></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+async function api(path, options) {                       // UI -> backend link: every action calls the REST API
+  const res = await fetch(path, options);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function setStatus(text, cls) { $("status").textContent = text; $("status").className = cls || ""; }
+async function busy(button, message, work) {
+  const all = document.querySelectorAll("button"); all.forEach(b => b.disabled = true);
+  setStatus(message + " ...");
+  try { await work(); } catch (e) { setStatus("Error: " + e.message, "bad"); }
+  all.forEach(b => b.disabled = false);
+}
+
+function renderEvents(run) {
+  if (!run) return;
+  const rows = run.events.map(e => `<tr class="${esc(e.status)}"><td>${esc(e.step)}</td><td>${esc(e.action)}</td><td>${esc(e.status)}</td>
+    <td><code>${esc(e.locator)}</code></td><td>${e.confidence == null ? "" : Number(e.confidence).toFixed(2)}</td><td>${esc(e.decision || "")}</td></tr>`).join("");
+  $("events").innerHTML = `<p><b>${esc(run.name)}</b> &ndash; ${esc(run.mode)} &ndash; <b class="${run.passed ? "ok" : "bad"}">${run.passed ? "TEST PASSED" : "TEST FAILED"}</b>
+    ${run.error ? "<br><small>" + esc(run.error) + "</small>" : ""}</p>
+    <table><tr><th>Step</th><th>Action</th><th>Status</th><th>Locator used</th><th>Confidence</th><th>Decision</th></tr>${rows}</table>`;
+}
+function renderSummary(ev) {
+  if (!ev || !ev.summary) return;
+  const s = ev.summary, pct = (x) => x == null ? "n/a" : Math.round(x * 100) + "%";
+  $("tiles").innerHTML = `
+    <div class="tile"><b>${pct(s.heal_rate)}</b><span>heal rate</span></div>
+    <div class="tile"><b>${pct(s.false_heal_rate)}</b><span>wrong repairs</span></div>
+    <div class="tile"><b>${s.baseline_failed_tests} &rarr; ${s.framework_failed_tests}</b><span>failed tests (traditional &rarr; framework)</span></div>
+    <div class="tile"><b>${pct(s.failure_reduction)}</b><span>fewer failures</span></div>`;
+  const max = Math.max(1, ...ev.rows.map(r => r.broken));
+  $("chart").innerHTML = ev.rows.map(r => `<div class="bar"><div class="label">${esc(r.variant)}</div>
+    <div class="b1" style="width:${r.broken / max * 200}px"></div><div class="b2" style="width:${r.correct_heals / max * 200}px"></div>
+    <span style="margin-left:8px">${r.broken} / ${r.correct_heals}</span></div>`).join("");
+}
+function renderReview(items) {
+  if (!items.length) { $("review").innerHTML = '<span class="empty">Nothing waiting for review.</span>'; return; }
+  $("review").innerHTML = `<table><tr><th>Step</th><th>Old locator</th><th>Suggested</th><th>Confidence</th><th>Status</th><th>Decision</th></tr>` +
+    items.map(i => `<tr><td>${esc(i.step)}</td><td><code>${esc(i.old_locator)}</code></td><td><code>${esc(i.suggested)}</code></td>
+      <td>${Number(i.confidence).toFixed(2)}</td><td>${esc(i.status)}</td>
+      <td>${i.status === "pending" ? `<button onclick="decide(${i.id},'approved')">Approve</button> <button class="secondary" onclick="decide(${i.id},'rejected')">Reject</button>` : ""}</td></tr>`).join("") + "</table>";
+}
+function renderRuns(runs) {
+  if (!runs.length) { $("runs").innerHTML = '<span class="empty">No runs yet.</span>'; return; }
+  $("runs").innerHTML = `<table><tr><th>#</th><th>Page version</th><th>Mode</th><th>Result</th><th>Time (UTC)</th></tr>` +
+    runs.slice(0, 12).map(r => `<tr class="${r.passed ? "passed" : "failed"}" style="cursor:pointer" onclick="showRun(${r.id})"><td>${r.id}</td><td>${esc(r.name)}</td><td>${esc(r.mode)}</td>
+      <td>${r.passed ? "passed" : "failed"}</td><td>${esc(r.created_at)}</td></tr>`).join("") + "</table>";
+}
+async function showRun(id) { renderEvents(await api("/api/runs/" + id)); }
+async function decide(id, decision) {
+  await api("/api/review/" + id, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision }) });
+  renderReview(await api("/api/review")); setStatus("Review decision saved: " + decision, "ok");
+}
+async function refresh() {
+  renderRuns(await api("/api/runs")); renderReview(await api("/api/review")); renderSummary(await api("/api/evaluation"));
+}
+
+$("btnRecord").onclick = (e) => busy(e.target, "Learning the original page", async () => {
+  const r = await api("/api/record", { method: "POST" });
+  setStatus(`Done. ${r.fingerprints} element fingerprints saved.`, "ok"); await refresh(); await showRun(r.run_id);
+});
+$("btnRun").onclick = (e) => busy(e.target, "Running the test", async () => {
+  const run = await api("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ variant: $("variant").value, mode: $("mode").value }) });
+  setStatus(run.passed ? "Test passed." : "Test failed - see the steps below.", run.passed ? "ok" : "bad"); renderEvents(run); await refresh();
+});
+$("btnEval").onclick = (e) => busy(e.target, "Running the full evaluation (about 10 seconds)", async () => {
+  const r = await api("/api/evaluate", { method: "POST" });
+  setStatus("Evaluation finished.", "ok"); renderSummary(r); await refresh();
+});
+$("btnReset").onclick = (e) => busy(e.target, "Clearing results", async () => {
+  await api("/api/reset", { method: "POST" }); location.reload();
+});
+(async () => {
+  const names = await api("/api/variants");
+  $("variant").innerHTML = names.filter(n => n !== "v1_original").map(n => `<option>${n}</option>`).join("");
+  await refresh();
+})();
+</script>
+</body>
+</html>

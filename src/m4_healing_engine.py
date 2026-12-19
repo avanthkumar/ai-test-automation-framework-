@@ -72,15 +72,21 @@ def load_model(path: Path = MODEL_FILE):
 
 
 def rank(stored, candidates, use_model=True):
-    """Return candidates sorted from best to worst match, each with its scores."""
+    """Return candidates sorted from best to worst match, each with its scores.
+
+    All candidates are scored with ONE call to the model (batch prediction). Calling the model
+    once per candidate was about 5 ms each and made a 2,000-element page take about 11 seconds.
+    """
+    if not candidates:
+        return []
     model = load_model() if use_model else None
+    feats = [features(stored, cand) for cand in candidates]
+    weighted = [weighted_score(f) for f in feats]
+    ml = [None] * len(candidates) if model is None else [float(p) for p in model.predict_proba(feats)[:, 1]]
     ranked = []
-    for cand in candidates:
-        feat = features(stored, cand)
-        w = weighted_score(feat)
-        ml = float(model.predict_proba([feat])[0][1]) if model is not None else None
-        conf = w if ml is None else (w + ml) / 2
-        ranked.append({"candidate": cand, "weighted": round(w, 3), "ml": None if ml is None else round(ml, 3),
+    for cand, w, m in zip(candidates, weighted, ml):
+        conf = w if m is None else (w + m) / 2
+        ranked.append({"candidate": cand, "weighted": round(w, 3), "ml": None if m is None else round(m, 3),
                        "confidence": round(conf, 3)})
     ranked.sort(key=lambda r: r["confidence"], reverse=True)
     return ranked

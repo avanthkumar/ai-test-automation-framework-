@@ -38,10 +38,10 @@ def count_broken_locators(browser, variant):
     return broken
 
 
-def evaluate_with_browser(browser, use_model=True):
+def evaluate_with_browser(browser, use_model=True, store=None):
     """Run every changed page version with and without healing, using an already open browser."""
     make_demo_app()
-    store = FingerprintStore()
+    store = store if store is not None else FingerprintStore()
     runs, rows = [record_original(browser, store)], []
     for variant in VARIANTS:
         if variant == "v1_original":
