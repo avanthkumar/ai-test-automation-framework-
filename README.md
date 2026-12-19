@@ -17,6 +17,7 @@ a scikit-learn model), repairs the test only when confidence is high, and record
 | `src/m5_decision_review.py` | M5 | auto-heal (>= 0.80), review (0.50-0.79), fail (< 0.50) |
 | `src/m6_reporting.py` | M6 | JSON log and HTML report |
 | `src/m7_evaluation.py` | M7 | Runs every changed page version with and without healing |
+| `src/api.py`, `ui/dashboard.html`, `src/db.py` | integration | REST API, browser dashboard, SQLite database |
 | `src/demo_pages.py`, `src/login_flow.py` | demo | Small login page, 8 versions, and the test |
 
 ## Set up (once)
@@ -32,13 +33,22 @@ python -m src.train_model
 ```
 python run_demo.py --headed --pause     guided demo with a visible browser
 python run_demo.py                      same demo, terminal only
-python -m pytest -q                     34 automated tests
+python -m pytest -q                     49 automated tests
 ```
 Open `reports/healing_report.html` after a run to see the report.
+
+## Integrated application (Unit 6)
+```
+python -m src.api                      start the backend + dashboard, then open http://127.0.0.1:8000
+python -m src.benchmark                measure healing time and memory (writes reports/benchmark_after.json)
+docker build -t selfheal:0.3 .         build the container image (prepared, not yet run on a Docker host)
+docker run -p 8000:8000 -v healing-data:/app/data selfheal:0.3
+```
+Settings are environment variables; see `.env.example`.
 
 ## Honest limits of this first version
 - One small demo login page; results are initial, not the final evaluation.
 - The model is trained on made-up (synthetic) examples only.
 - The "traditional" baseline uses the same tests with fixed locators and no healing. A Selenium
   baseline is planned for the evaluation phase.
-- Storage is JSON files. SQLite is planned.
+- The API has no login. Keep it on 127.0.0.1 or behind a protected network.
