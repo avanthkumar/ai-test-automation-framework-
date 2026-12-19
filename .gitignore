@@ -11,3 +11,5 @@ data/model.joblib
 data/fingerprints.json
 demo_app/*.html
 reports/*
+data/healing.db
+.env
