@@ -16,3 +16,9 @@ def test_decide_with_custom_thresholds():
     assert decide(0.70, auto=0.9, review=0.6) == "review"
     assert decide(0.95, auto=0.9, review=0.6) == "auto-heal"
     assert decide(0.10, auto=0.9, review=0.6) == "fail"
+
+
+def test_threshold_above_one_switches_off_automatic_repairs():
+    """Emergency measure from the maintenance plan: AUTO_HEAL_THRESHOLD=1.01 sends everything to review."""
+    assert decide(1.0, auto=1.01, review=0.5) == "review"
+    assert decide(0.99, auto=1.01, review=0.5) == "review"

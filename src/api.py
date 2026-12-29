@@ -7,13 +7,13 @@ from contextlib import contextmanager
 from flask import Flask, jsonify, request, send_from_directory
 from playwright.sync_api import sync_playwright
 
-from src import db
+from src import __version__, db
 from src.config import HOST, MODEL_FILE, PORT, UI_DIR
 from src.demo_pages import VARIANTS, make_demo_app
 from src.m6_reporting import write_reports
 from src.m7_evaluation import evaluate_with_browser, record_original, run_one, summarize
 
-MODES = ("record", "baseline", "heal")
+RUN_MODES = ("baseline", "heal")      # "record" is only allowed through /api/record, on the original page
 
 
 @contextmanager
@@ -44,7 +44,7 @@ def create_app():
 
     @app.get("/api/health")
     def health():
-        return jsonify({"status": "ok", "fingerprints": len(db.SqliteStore()), "model_ready": MODEL_FILE.exists()})
+        return jsonify({"status": "ok", "version": __version__, "fingerprints": len(db.SqliteStore()), "model_ready": MODEL_FILE.exists()})
 
     @app.get("/api/variants")
     def variants():
@@ -62,12 +62,13 @@ def create_app():
     @app.post("/api/run")
     def run_test():
         """Run the login test on one page version. Body: {"variant": "...", "mode": "baseline|heal"}"""
-        body = request.get_json(silent=True) or {}
+        body = request.get_json(silent=True)
+        body = body if isinstance(body, dict) else {}
         variant, mode = body.get("variant"), body.get("mode", "heal")
-        if variant not in VARIANTS:
-            return jsonify({"error": f"unknown variant '{variant}'", "valid": list(VARIANTS)}), 400
-        if mode not in MODES:
-            return jsonify({"error": f"unknown mode '{mode}'", "valid": list(MODES)}), 400
+        if not isinstance(variant, str) or variant not in VARIANTS:
+            return jsonify({"error": "unknown variant", "valid": list(VARIANTS)}), 400
+        if not isinstance(mode, str) or mode not in RUN_MODES:
+            return jsonify({"error": "unknown mode", "valid": list(RUN_MODES)}), 400
         with browser_session() as browser:
             run = run_one(browser, variant, mode, db.SqliteStore())
         run["id"] = db.save_run(run)
@@ -109,8 +110,9 @@ def create_app():
 
     @app.post("/api/review/<int:review_id>")
     def decide(review_id):
-        decision = (request.get_json(silent=True) or {}).get("decision")
-        if decision not in ("approved", "rejected"):
+        body = request.get_json(silent=True)
+        decision = body.get("decision") if isinstance(body, dict) else None
+        if not isinstance(decision, str) or decision not in ("approved", "rejected"):
             return jsonify({"error": "decision must be 'approved' or 'rejected'"}), 400
         if not db.decide_review(review_id, decision):
             return jsonify({"error": "review item not found"}), 404
