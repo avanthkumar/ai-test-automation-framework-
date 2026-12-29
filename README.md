@@ -33,7 +33,7 @@ python -m src.train_model
 ```
 python run_demo.py --headed --pause     guided demo with a visible browser
 python run_demo.py                      same demo, terminal only
-python -m pytest -q                     49 automated tests
+python -m pytest -q                     82 automated tests (unit, integration, system, acceptance, security)
 ```
 Open `reports/healing_report.html` after a run to see the report.
 
@@ -45,6 +45,15 @@ docker build -t selfheal:0.3 .         build the container image (prepared, not 
 docker run -p 8000:8000 -v healing-data:/app/data selfheal:0.3
 ```
 Settings are environment variables; see `.env.example`.
+
+## Maintenance (Unit 7)
+```
+python -m src.maintenance check                 database integrity and row counts
+python -m src.maintenance backup --to backups   safe copy of the database
+python -m src.maintenance prune --days 90       delete old runs
+python -m src.maintenance stale --days 60       list fingerprints that were not refreshed
+```
+See `docs/MAINTENANCE.md` and `CHANGELOG.md`.
 
 ## Honest limits of this first version
 - One small demo login page; results are initial, not the final evaluation.
