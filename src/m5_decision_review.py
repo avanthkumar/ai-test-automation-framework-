@@ -26,7 +26,8 @@ def add_to_review_queue(item, path=None):
     path = path or REVIEW_QUEUE_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     queue = json.loads(path.read_text()) if path.exists() else []
-    queue.append(item)
+    if item not in queue:
+        queue.append(item)
     path.write_text(json.dumps(queue, indent=2))
     if save_to_db:
         db.add_review(item)

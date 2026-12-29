@@ -1,0 +1,11 @@
+# Preventive maintenance: GitHub proposes updates to libraries and workflow actions as pull requests.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

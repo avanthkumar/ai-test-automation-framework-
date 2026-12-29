@@ -88,9 +88,16 @@ def get_run(run_id, path=None):
 
 
 def add_review(item, path=None):
+    """Queue an uncertain repair. The same pending repair is stored only once (its confidence and time are updated)."""
     with connect(path) as c:
-        c.execute("INSERT INTO review_queue (step, old_locator, suggested, confidence, created_at) VALUES (?, ?, ?, ?, ?)",
-                  (item["step"], item["old_locator"], item["suggested"], item["confidence"], _now()))
+        row = c.execute("SELECT id FROM review_queue WHERE step = ? AND old_locator = ? AND suggested = ? AND status = 'pending'",
+                        (item["step"], item["old_locator"], item["suggested"])).fetchone()
+        if row:
+            c.execute("UPDATE review_queue SET confidence = ?, created_at = ? WHERE id = ?", (item["confidence"], _now(), row["id"]))
+            return row["id"]
+        cur = c.execute("INSERT INTO review_queue (step, old_locator, suggested, confidence, created_at) VALUES (?, ?, ?, ?, ?)",
+                        (item["step"], item["old_locator"], item["suggested"], item["confidence"], _now()))
+        return cur.lastrowid
 
 
 def list_review(path=None):

@@ -44,3 +44,13 @@ def test_evaluation_and_reset():
     db.reset_results()
     assert db.list_runs() == [] and db.latest_evaluation() is None
     assert len(db.SqliteStore()) == 1          # fingerprints are kept
+
+
+def test_the_same_pending_review_item_is_stored_only_once():
+    item = {"step": "login_button", "old_locator": "#login-btn", "suggested": "xpath=/html[1]", "confidence": 0.70}
+    first = db.add_review(item)
+    second = db.add_review({**item, "confidence": 0.78})
+    assert first == second and len(db.list_review()) == 1 and db.list_review()[0]["confidence"] == 0.78
+    db.decide_review(first, "rejected")
+    db.add_review(item)                                  # a decided item does not block a new request
+    assert len(db.list_review()) == 2
